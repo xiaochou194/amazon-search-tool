@@ -1,0 +1,675 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Amazon 搜索词诊断工具</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'PingFang SC','Microsoft YaHei',-apple-system,sans-serif; background: linear-gradient(135deg,#f0f4ff 0%,#fafafa 60%,#fff5f8 100%); min-height: 100vh; }
+  .header { background: linear-gradient(135deg,#1a1a2e,#0f3460); padding: 0 20px; position: sticky; top: 0; z-index: 100; box-shadow: 0 4px 24px rgba(26,26,46,0.25); }
+  .header-inner { max-width: 1200px; margin: 0 auto; display: flex; align-items: center; gap: 14px; }
+  .header-title { padding: 13px 0; }
+  .header-title h1 { font-size: 16px; font-weight: 800; color: #fff; }
+  .header-title p { font-size: 10px; color: #8892b0; margin-top: 2px; }
+  .nav-btn { padding: 5px 14px; border-radius: 20px; cursor: pointer; font-size: 12px; font-weight: 600; color: #8892b0; border: 1px solid transparent; transition: all 0.2s; background: transparent; font-family: inherit; }
+  .nav-btn.active { background: rgba(102,126,234,0.3); color: #a5b4fc; border-color: rgba(165,180,252,0.4); }
+  .main { max-width: 1200px; margin: 0 auto; padding: 18px 20px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 16px; }
+  .card { background: #fff; border-radius: 14px; border: 1.5px solid #eee; padding: 18px; }
+  .upload-zone { border: 2px dashed #d0d8ff; border-radius: 14px; padding: 24px; cursor: pointer; text-align: center; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; transition: all 0.2s; background: #fff; min-height: 150px; }
+  .upload-zone:hover, .upload-zone.dragover { background: #f0f4ff; border-color: #667eea; }
+  .upload-zone .icon { font-size: 36px; }
+  .upload-zone h3 { font-size: 14px; font-weight: 700; color: #333; }
+  .upload-zone p { font-size: 11px; color: #999; }
+  .stats-bar { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+  .stat-card { background: #fff; border-radius: 12px; padding: 10px 16px; border: 1px solid #f0f0f0; box-shadow: 0 1px 4px rgba(0,0,0,0.05); }
+  .stat-card .label { font-size: 10px; color: #999; margin-bottom: 2px; }
+  .stat-card .value { font-size: 18px; font-weight: 800; }
+  .tag-dist { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; flex: 1; background: #fff; border-radius: 12px; padding: 10px 14px; border: 1px solid #f0f0f0; }
+  .filter-bar { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; align-items: center; }
+  .filter-bar input, .filter-bar select { padding: 6px 12px; font-size: 12px; border: 1.5px solid #e0e4ff; border-radius: 20px; outline: none; color: #333; background: #fff; font-family: inherit; }
+  .tag-filter-btn { cursor: pointer; font-size: 11px; font-weight: 600; padding: 4px 10px; border-radius: 14px; background: #fff; color: #888; border: 1.5px solid #eee; transition: all 0.15s; white-space: nowrap; font-family: inherit; }
+  .result-card { background: #fff; border-radius: 12px; margin-bottom: 6px; border: 1.5px solid #eee; box-shadow: 0 1px 3px rgba(0,0,0,0.04); transition: border-color 0.18s; overflow: hidden; }
+  .result-header { display: flex; align-items: center; gap: 10px; padding: 10px 14px; cursor: pointer; }
+  .result-body { padding: 0 14px 14px; border-top: 1px solid #f0f0f0; }
+  .kw-text { font-weight: 700; font-size: 13px; color: #1a1a2e; font-family: monospace; word-break: break-all; }
+  .badges { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 3px; align-items: center; }
+  .badge { display: inline-flex; align-items: center; gap: 2px; padding: 2px 7px; border-radius: 20px; font-size: 11px; font-weight: 600; white-space: nowrap; border: 1.5px solid; }
+  .metrics { display: flex; gap: 10px; flex-shrink: 0; align-items: center; }
+  .metric { text-align: center; min-width: 44px; }
+  .metric .ml { font-size: 10px; color: #bbb; margin-bottom: 1px; }
+  .metric .mv { font-size: 12px; font-weight: 700; }
+  .expand-arrow { color: #ddd; font-size: 13px; margin-left: 6px; flex-shrink: 0; }
+  .reasoning-box { font-size: 12.5px; color: #444; line-height: 1.7; background: #fafafa; padding: 10px 14px; border-radius: 10px; border-left: 3px solid #ddd; }
+  .data-pills { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0; }
+  .pill { font-size: 12px; color: #555; background: #f0f4ff; border: 1px solid #d0d8ff; padding: 3px 10px; border-radius: 10px; }
+  .suggestions ol { margin: 0; padding-left: 18px; }
+  .suggestions li { font-size: 12.5px; color: #444; line-height: 1.8; }
+  .manual-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+  .manual-grid input { width: 100%; padding: 7px 9px; font-size: 12px; border: 1.5px solid #e0e4ff; border-radius: 8px; color: #333; outline: none; font-family: inherit; }
+  .manual-grid label { font-size: 11px; color: #888; display: block; margin-bottom: 3px; }
+  .btn-primary { background: linear-gradient(135deg,#667eea,#764ba2); color: #fff; border: none; border-radius: 10px; padding: 8px 20px; font-size: 12px; font-weight: 600; cursor: pointer; font-family: inherit; }
+  .btn-primary:hover { opacity: 0.9; }
+  .empty-state { text-align: center; padding: 60px 20px; }
+  .empty-state .big-icon { font-size: 52px; margin-bottom: 14px; }
+  .campaign-info { margin-top: 10px; padding: 8px 12px; background: #f8f9ff; border-radius: 8px; border: 1px solid #e8eaff; font-size: 12px; color: #555; }
+  .section-title { font-size: 17px; font-weight: 800; color: #1a1a2e; margin-bottom: 4px; }
+  .section-sub { font-size: 12px; color: #888; margin-bottom: 16px; }
+  .rule-card { background: #fff; border-radius: 12px; margin-bottom: 10px; border: 1.5px solid #eee; overflow: hidden; }
+  .rule-header { display: flex; align-items: center; gap: 10px; padding: 9px 14px; background: #fafafa; border-bottom: 1px solid #f0f0f0; flex-wrap: wrap; }
+  .rule-body { padding: 12px 14px; }
+  .condition-tag { font-size: 12px; color: #555; background: #f5f7ff; padding: 4px 10px; border-radius: 8px; border: 1px solid #e0e4ff; display: inline-block; margin: 3px; }
+  .guide-card { background: #fff; border-radius: 14px; padding: 18px; margin-bottom: 12px; border: 1px solid #eee; }
+  .guide-card h3 { font-size: 13px; font-weight: 700; color: #333; margin-bottom: 10px; }
+  .field-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .field-item { font-size: 11px; padding: 4px 8px; background: #f8f9ff; border-radius: 6px; color: #555; }
+  .loading { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 40px; color: #667eea; font-size: 14px; font-weight: 600; }
+  .tag-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 20px; }
+  .tag-grid-item { display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: #fff; border-radius: 10px; border: 1px solid #f0f0f0; }
+  @media (max-width: 768px) {
+    .grid2 { grid-template-columns: 1fr; }
+    .metrics { display: none; }
+    .manual-grid { grid-template-columns: 1fr 1fr; }
+    .field-grid { grid-template-columns: 1fr; }
+    .tag-grid { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="header-inner">
+    <div class="header-title">
+      <h1>🔬 Amazon 搜索词诊断工具</h1>
+      <p>支持 XLSX / CSV · 自动聚合 · AI 智能标签</p>
+    </div>
+    <div style="flex:1"></div>
+    <button class="nav-btn active" onclick="showTab('diagnose',this)">🔍 诊断</button>
+    <button class="nav-btn" onclick="showTab('rules',this)">⚙️ 规则</button>
+    <button class="nav-btn" onclick="showTab('guide',this)">📖 指南</button>
+  </div>
+</div>
+
+<div class="main">
+  <!-- DIAGNOSE TAB -->
+  <div id="tab-diagnose">
+    <div class="grid2">
+      <div class="upload-zone" id="uploadZone"
+        onclick="document.getElementById('fileInput').click()"
+        ondragover="event.preventDefault();this.classList.add('dragover')"
+        ondragleave="this.classList.remove('dragover')"
+        ondrop="handleDrop(event)">
+        <input type="file" id="fileInput" accept=".xlsx,.xls,.csv" style="display:none" onchange="handleFileInput(event)">
+        <div class="icon">📊</div>
+        <h3>上传搜索词报告</h3>
+        <p>支持 .xlsx / .csv · 拖拽或点击选择</p>
+        <p style="color:#bbb;font-size:10px">自动识别字段 · 按搜索词聚合多行数据</p>
+      </div>
+      <div class="card">
+        <div style="font-weight:700;font-size:13px;color:#333;margin-bottom:12px">✏️ 手动输入单条搜索词</div>
+        <div class="manual-grid">
+          <div><label>搜索词</label><input id="m-kw" placeholder="e.g. baby bassinet"></div>
+          <div><label>展示量</label><input id="m-imp" type="number" placeholder="1500"></div>
+          <div><label>点击量</label><input id="m-clk" type="number" placeholder="80"></div>
+          <div><label>花费($)</label><input id="m-spd" type="number" placeholder="45.00"></div>
+          <div><label>销售额($)</label><input id="m-sal" type="number" placeholder="180.00"></div>
+          <div><label>订单数</label><input id="m-ord" type="number" placeholder="4"></div>
+        </div>
+        <button class="btn-primary" onclick="manualDiagnose()">🔍 立即诊断</button>
+      </div>
+    </div>
+
+    <div id="loading" style="display:none" class="loading">⏳ 解析中，请稍候...</div>
+
+    <div id="stats-section" style="display:none">
+      <div class="stats-bar" id="statsBar"></div>
+      <div class="filter-bar">
+        <input type="text" id="searchInput" placeholder="🔍 搜索词..." oninput="renderResults()">
+        <select id="sortSelect" onchange="renderResults()">
+          <option value="spend">按花费排序</option>
+          <option value="clicks">按点击量排序</option>
+          <option value="orders">按订单数排序</option>
+          <option value="acos">按ACOS(低→高)</option>
+          <option value="impressions">按展示量排序</option>
+        </select>
+        <select id="matchFilter" onchange="renderResults()">
+          <option value="全部">全部匹配类型</option>
+          <option value="广泛">广泛</option>
+          <option value="词组">词组</option>
+          <option value="精准">精准</option>
+          <option value="自动">自动</option>
+        </select>
+        <div id="tagFilters" style="display:flex;gap:5px;flex-wrap:wrap"></div>
+        <span id="countLabel" style="font-size:11px;color:#888"></span>
+      </div>
+    </div>
+
+    <div id="results-list"></div>
+
+    <div id="empty-state" class="empty-state">
+      <div class="big-icon">🚀</div>
+      <div style="font-size:15px;font-weight:700;color:#aaa">上传搜索词报告或手动输入开始诊断</div>
+      <div style="font-size:12px;color:#ccc;margin-top:8px">支持亚马逊商品推广搜索词报告（XLSX / CSV）</div>
+      <div style="font-size:11px;color:#ddd;margin-top:4px">自动按搜索词聚合 · AI识别8种表现类型 · 逐词给出实操建议</div>
+    </div>
+  </div>
+
+  <!-- RULES TAB -->
+  <div id="tab-rules" style="display:none">
+    <div class="section-title">⚙️ 标签规则说明</div>
+    <div class="section-sub">按优先级顺序匹配，命中第一个即停止</div>
+    <div id="rules-content"></div>
+  </div>
+
+  <!-- GUIDE TAB -->
+  <div id="tab-guide" style="display:none">
+    <div class="section-title">📖 使用指南</div>
+    <div style="height:12px"></div>
+    <div class="guide-card">
+      <h3>📥 支持的报告字段（自动识别中英文）</h3>
+      <div class="field-grid" id="field-grid"></div>
+    </div>
+    <div class="guide-card">
+      <h3>⚙️ 数据处理逻辑</h3>
+      <div style="font-size:12px;color:#555;line-height:2.2">
+        <div>• <b>多行聚合</b>：同一搜索词跨日期/活动的多行数据自动累加（展示量、点击量、花费、销售额、订单数）</div>
+        <div>• <b>指标重算</b>：聚合后重新计算 CTR / CVR / ACOS / CPC</div>
+        <div>• <b>ACOS处理</b>：无转化时显示"∞"，无花费显示"—"</div>
+        <div>• <b>自动投放识别</b>：close-match / loose-match / substitutes / complements 自动标记</div>
+        <div>• <b>默认排序</b>：按花费从高到低，可切换为点击量、订单数、ACOS、展示量</div>
+      </div>
+    </div>
+    <div class="guide-card">
+      <h3>🔢 策略维度穷举（共 31,752 种形态）</h3>
+      <div style="font-size:12px;color:#555;line-height:2.2">
+        <div>• 自动: <b style="color:#e74c3c">1</b>(分支) × <b style="color:#e74c3c">3</b>(出价) = <b>3</b></div>
+        <div>• 手动商品: <b style="color:#e74c3c">2</b>(目标) × <b style="color:#e74c3c">3</b>(出价) = <b>6</b></div>
+        <div>• 手动关键词: <b style="color:#e74c3c">3</b>(匹配) × <b style="color:#e74c3c">13</b>(属性) × <b style="color:#e74c3c">3</b>(出价) = <b>117</b></div>
+        <div>• 基础组合 = 3 + 6 + 117 = <b>126</b></div>
+        <div>• 总组合 = 126 × <b>4</b>(周期) × <b>7</b>(目的) × <b>3</b>(广告位) × <b>3</b>(产品类型) = <b style="color:#667eea;font-size:15px">31,752</b></div>
+      </div>
+    </div>
+    <div class="guide-card">
+      <h3>🏷️ 互斥规则（剪除引擎）</h3>
+      <div style="font-size:12px;color:#555;line-height:2">
+        <div style="padding:8px 12px;background:#fef9f0;border-radius:10px;border:1px solid #ffe0a0;margin-bottom:8px">
+          <b style="color:#f59e0b">互斥规则 1：</b>
+          <span style="color:#e74c3c;font-weight:700;background:#ffe4e4;padding:1px 8px;border-radius:6px;margin:0 4px">不相关词</span>
+          不应匹配
+          <span style="color:#9b2335;font-weight:700;background:#ffe4e4;padding:1px 8px;border-radius:6px;margin-left:4px">高出价 / 推排名目的</span>
+        </div>
+        <div style="padding:8px 12px;background:#fef9f0;border-radius:10px;border:1px solid #ffe0a0">
+          <b style="color:#f59e0b">互斥规则 2：</b>
+          <span style="color:#e74c3c;font-weight:700;background:#ffe4e4;padding:1px 8px;border-radius:6px;margin:0 4px">衰退期</span>
+          不应使用
+          <span style="color:#9b2335;font-weight:700;background:#ffe4e4;padding:1px 8px;border-radius:6px;margin-left:4px">引流/曝光 + 泛词广泛匹配</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ============================================================
+// 配置：标签 & 规则
+// ============================================================
+const PERF_TAGS = {
+  "高效词":   { color:"#ff6b35", bg:"#fff3ee", border:"#ff6b35", icon:"🔥", desc:"点击充足+低ACOS+稳定出单" },
+  "高转化词": { color:"#e74c3c", bg:"#fdf0f0", border:"#e74c3c", icon:"💎", desc:"高转化率+一定点击基础" },
+  "引流王牌": { color:"#9b59b6", bg:"#f8f0ff", border:"#9b59b6", icon:"👑", desc:"高曝光+高点击率，强流量主力" },
+  "稳定词":   { color:"#27ae60", bg:"#f0fdf4", border:"#27ae60", icon:"✅", desc:"持续稳定表现，维持即可" },
+  "潜力词":   { color:"#2196F3", bg:"#e3f2fd", border:"#2196F3", icon:"⚡", desc:"有展示有点击，但尚未出单" },
+  "白耗资金": { color:"#e91e63", bg:"#fce4ec", border:"#e91e63", icon:"💸", desc:"高花费无转化，持续亏损信号" },
+  "待观察词": { color:"#ff9800", bg:"#fff8e1", border:"#ff9800", icon:"👁", desc:"数据不足，需继续积累" },
+  "低效词":   { color:"#9e9e9e", bg:"#f5f5f5", border:"#9e9e9e", icon:"📉", desc:"曝光极低，效果差" },
+};
+
+const RULES = [
+  { id:"r1", label:"高效词",   priority:1,
+    condText:"点击≥50 · ACOS≤20% · 订单≥3",
+    logic: d => d.clicks>=50 && d.acos>0 && d.acos<=0.2 && d.orders>=3,
+    reason: d => `点击样本充足(${d.clicks}次≥50)，订单稳定(${d.orders}单≥3)，ACOS极低(${pct(d.acos)}≤20%)，高度匹配产品核心流量来源。`,
+    tips: ["加大竞价 10-20%，争取更多曝光","作为精准匹配词单独建广告活动","检查 Listing 标题是否包含此词","可作为词组/广泛广告的核心词来源"] },
+  { id:"r2", label:"高转化词", priority:2,
+    condText:"转化率≥8% · 点击≥15 · 订单≥1",
+    logic: d => d.cvr>=0.08 && d.clicks>=15 && d.orders>=1,
+    reason: d => `转化率出色(${pct(d.cvr)}≥8%)，点击基础充足(${d.clicks}次≥15)，买家搜索后购买意愿强。`,
+    tips: ["维持竞价，可小幅提升 5-10%","确保 Backend Keywords 包含此词","考虑创建精准/词组匹配广告组","分析搜索结果页竞品价格与评分"] },
+  { id:"r3", label:"引流王牌", priority:3,
+    condText:"展示量≥1000 · CTR≥0.5%",
+    logic: d => d.impressions>=1000 && d.ctr>=0.005,
+    reason: d => `高曝光(${d.impressions.toLocaleString()}次≥1000)且高CTR(${pct(d.ctr)}≥0.5%)，搜索量极大且主图契合买家意图。`,
+    tips: ["必须牢控该词核心搜索位排位","若只点击不转化，需深究 Listing 页面","定期监控排名变化防止竞品挤压"] },
+  { id:"r4", label:"稳定词",   priority:4,
+    condText:"点击≥20 · ACOS≤35% · 订单≥1",
+    logic: d => d.clicks>=20 && d.orders>=1 && d.acos>0 && d.acos<=0.35,
+    reason: d => `持续产生点击(${d.clicks}次)与订单(${d.orders}单)，ACOS(${pct(d.acos)})处于可接受范围，广告组重要基石。`,
+    tips: ["维持当前竞价策略，不要大幅调整","定期复查排名稳定性","作为长期运营词保持稳定投放"] },
+  { id:"r5", label:"潜力词",   priority:5,
+    condText:"展示量≥500 · 点击≥5 · 订单=0",
+    logic: d => d.impressions>=500 && d.clicks>=5 && d.orders===0,
+    reason: d => `展示量(${d.impressions.toLocaleString()}≥500)和点击(${d.clicks}次≥5)均有，但尚未出单。有流量潜质，转化力待验证。`,
+    tips: ["检查搜索意图是否与产品匹配","搜索该词对比竞品价格和评分","优化 Listing 转化要素后再观察 1-2 周","若偏离产品定位，建议否定匹配"] },
+  { id:"r6", label:"白耗资金", priority:6,
+    condText:"花费≥$10 · 点击≥10 · 订单=0",
+    logic: d => d.spend>=10 && d.orders===0 && d.clicks>=10,
+    reason: d => `已花费 $${d.spend.toFixed(2)}，${d.clicks}次点击零订单，持续亏损的危险信号。`,
+    tips: ["立即精准否定此词，避免无底洞消耗","检查 Listing 主图和价格竞争力","确认词与产品相关性，必要时从广告组移除"] },
+  { id:"r7", label:"待观察词", priority:7,
+    condText:"展示量≥50 · 点击<5",
+    logic: d => d.impressions>=50 && d.clicks<5,
+    reason: d => `有一定曝光(${d.impressions}次)但点击不足(${d.clicks}次<5)，数据量不足以判断，需继续积累。`,
+    tips: ["继续保持当前竞价，积累 1-2 周数据","关注CTR趋势，持续低CTR考虑暂停"] },
+  { id:"r8", label:"低效词",   priority:8,
+    condText:"其他（兜底）",
+    logic: d => true,
+    reason: d => `曝光量极低(${d.impressions}次)，点击与转化数据不足，当前投放效果差。`,
+    tips: ["检查竞价是否过低导致无曝光","评估关键词相关性，考虑暂停或替换"] },
+];
+
+const MATCH_MAP = { "BROAD":"广泛","PHRASE":"词组","EXACT":"精准","-":"自动","":"自动" };
+const AUTO_TYPES = ["close-match","loose-match","substitutes","complements"];
+
+// ============================================================
+// 工具函数
+// ============================================================
+function pct(v) { return (!v||v<=0) ? "0%" : (v*100).toFixed(1)+"%"; }
+function money(v) { return "$"+(Number(v)||0).toFixed(2); }
+function num(v) { return (Number(v)||0).toLocaleString(); }
+
+function tagBadgeHTML(label, small) {
+  const cfg = PERF_TAGS[label]||{color:"#666",bg:"#f0f0f0",border:"#ccc",icon:""};
+  const p = small ? "2px 7px" : "3px 10px";
+  const fs = small ? "11px" : "12px";
+  return `<span class="badge" style="color:${cfg.color};background:${cfg.bg};border-color:${cfg.border};padding:${p};font-size:${fs}">${cfg.icon} ${label}</span>`;
+}
+
+function matchBadgeHTML(type) {
+  const map = {"广泛":["#ff9800","#fff8e1"],"词组":["#2196F3","#e3f2fd"],"精准":["#9c27b0","#f3e5f5"],"自动":["#607d8b","#eceff1"]};
+  const [c,bg] = map[type]||["#999","#f5f5f5"];
+  return `<span style="font-size:10px;padding:1px 6px;border-radius:8px;background:${bg};color:${c};border:1px solid ${c}40;font-weight:600">${type}</span>`;
+}
+
+// ============================================================
+// 诊断引擎
+// ============================================================
+function diagnose(row) {
+  const imp=Number(row.impressions)||0, clk=Number(row.clicks)||0;
+  const spd=Number(row.spend)||0, sal=Number(row.sales)||0, ord=Number(row.orders)||0;
+  const ctr = imp>0 ? clk/imp : 0;
+  const cvr = clk>0 ? ord/clk : 0;
+  const acos = sal>0 ? spd/sal : (spd>0 ? 999 : 0);
+  const cpc = clk>0 ? spd/clk : 0;
+  const d = {impressions:imp,clicks:clk,spend:spd,sales:sal,orders:ord,ctr,cvr,acos,cpc};
+  let tag=null, rule=null;
+  for (const r of RULES) { if (r.logic(d)) { tag=r.label; rule=r; break; } }
+  const kw=(row.keyword||"").trim();
+  const words=kw.split(/\s+/);
+  let attr="核心精准";
+  if (words.length>=5) attr="核心长尾";
+  else if (words.length>=3) attr="核心次精准";
+  return { ...d, keyword:kw, tag, attr,
+    reasoning: rule?rule.reason(d):"",
+    tips: rule?rule.tips:[],
+    matchType: row.matchType||"自动",
+    isAuto: row.isAuto||false,
+    campaigns: row.campaigns||[],
+    campaignName: row.campaignName||"" };
+}
+
+// ============================================================
+// 文件解析
+// ============================================================
+function parseXLSX(arrayBuffer) {
+  const wb = XLSX.read(arrayBuffer, {type:"array", cellDates:true});
+  const ws = wb.Sheets[wb.SheetNames[0]];
+  const rows = XLSX.utils.sheet_to_json(ws, {header:1, defval:""});
+  if (rows.length < 2) return [];
+  const headers = rows[0].map(h=>String(h||"").trim());
+
+  function findCol(aliases) {
+    for (const a of aliases) {
+      const i = headers.findIndex(h=>h.includes(a));
+      if (i!==-1) return i;
+    }
+    return -1;
+  }
+
+  const C = {
+    keyword:      findCol(["客户搜索词","customer search term","search term"]),
+    impressions:  findCol(["展示量","impressions"]),
+    clicks:       findCol(["点击量","clicks"]),
+    spend:        findCol(["花费","spend"]),
+    sales:        findCol(["7天总销售额","7 day total sales","total sales"]),
+    orders:       findCol(["7天总订单数","7 day total orders","orders"]),
+    matchType:    findCol(["匹配类型","match type"]),
+    targeting:    findCol(["投放","targeting"]),
+    campaignName: findCol(["广告活动名称","campaign name"]),
+  };
+
+  const getNum = (row, c) => {
+    if (c<0) return 0;
+    const v=row[c];
+    if (v===null||v===undefined||v==="") return 0;
+    return parseFloat(String(v).replace(/[%,\s]/g,""))||0;
+  };
+
+  const agg = {};
+  for (let i=1; i<rows.length; i++) {
+    const row = rows[i];
+    const kw = C.keyword>=0 ? String(row[C.keyword]||"").trim() : "";
+    if (!kw) continue;
+    const targeting = C.targeting>=0 ? String(row[C.targeting]||"") : "";
+    const matchRaw  = C.matchType>=0 ? String(row[C.matchType]||"").toUpperCase() : "";
+    const isAuto = AUTO_TYPES.some(t=>targeting.toLowerCase().includes(t)) || matchRaw==="-" || matchRaw==="";
+    const matchType = MATCH_MAP[matchRaw] || matchRaw || "自动";
+    const campaign = C.campaignName>=0 ? String(row[C.campaignName]||"") : "";
+    if (!agg[kw]) {
+      agg[kw]={keyword:kw,impressions:0,clicks:0,spend:0,sales:0,orders:0,matchType,isAuto,campaignName:campaign,campaigns:new Set()};
+    }
+    agg[kw].impressions += getNum(row,C.impressions);
+    agg[kw].clicks      += getNum(row,C.clicks);
+    agg[kw].spend       += getNum(row,C.spend);
+    agg[kw].sales       += getNum(row,C.sales);
+    agg[kw].orders      += getNum(row,C.orders);
+    if (campaign) agg[kw].campaigns.add(campaign);
+  }
+  return Object.values(agg)
+    .map(r=>diagnose({...r,campaigns:[...r.campaigns]}))
+    .sort((a,b)=>b.spend-a.spend);
+}
+
+function parseCSV(text) {
+  const lines = text.trim().split("\n");
+  if (lines.length<2) return [];
+  const headers = lines[0].split(",").map(h=>h.trim().replace(/"/g,"").toLowerCase());
+  function findCol(aliases) {
+    for (const a of aliases) { const i=headers.findIndex(h=>h.includes(a)); if(i!==-1) return i; }
+    return -1;
+  }
+  const C = {
+    keyword:      findCol(["customer search term","search term","客户搜索词","keyword"]),
+    impressions:  findCol(["impressions","展示量"]),
+    clicks:       findCol(["clicks","点击量"]),
+    spend:        findCol(["spend","花费"]),
+    sales:        findCol(["7 day total sales","sales","销售额"]),
+    orders:       findCol(["7 day total orders","orders","订单数"]),
+    matchType:    findCol(["match type","匹配类型"]),
+    campaignName: findCol(["campaign name","广告活动名称"]),
+    targeting:    findCol(["targeting","投放"]),
+  };
+  const agg={};
+  lines.slice(1).forEach(line=>{
+    const cols=line.split(",").map(c=>c.trim().replace(/"/g,""));
+    const kw=C.keyword>=0?cols[C.keyword]:""; if(!kw) return;
+    const matchRaw=C.matchType>=0?cols[C.matchType].toUpperCase():"";
+    const targeting=C.targeting>=0?cols[C.targeting]:"";
+    const isAuto=AUTO_TYPES.some(t=>targeting.toLowerCase().includes(t))||matchRaw==="-";
+    const matchType=MATCH_MAP[matchRaw]||matchRaw||"自动";
+    const campaign=C.campaignName>=0?cols[C.campaignName]:"";
+    if(!agg[kw]) agg[kw]={keyword:kw,impressions:0,clicks:0,spend:0,sales:0,orders:0,matchType,isAuto,campaignName:campaign,campaigns:new Set()};
+    agg[kw].impressions+=parseFloat(cols[C.impressions])||0;
+    agg[kw].clicks+=parseFloat(cols[C.clicks])||0;
+    agg[kw].spend+=parseFloat(cols[C.spend])||0;
+    agg[kw].sales+=parseFloat(cols[C.sales])||0;
+    agg[kw].orders+=parseFloat(cols[C.orders])||0;
+    if(campaign) agg[kw].campaigns.add(campaign);
+  });
+  return Object.values(agg).map(r=>diagnose({...r,campaigns:[...r.campaigns]})).sort((a,b)=>b.spend-a.spend);
+}
+
+// ============================================================
+// 全局状态
+// ============================================================
+let allResults = [];
+let activeTag = "全部";
+let expandedIdx = null;
+
+// ============================================================
+// 文件加载
+// ============================================================
+function handleDrop(e) {
+  e.preventDefault();
+  document.getElementById("uploadZone").classList.remove("dragover");
+  loadFile(e.dataTransfer.files[0]);
+}
+function handleFileInput(e) { loadFile(e.target.files[0]); }
+
+function loadFile(file) {
+  if (!file) return;
+  document.getElementById("loading").style.display="flex";
+  document.getElementById("empty-state").style.display="none";
+  document.getElementById("stats-section").style.display="none";
+  document.getElementById("results-list").innerHTML="";
+
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    try {
+      const isXlsx = file.name.match(/\.xlsx?$/i);
+      const results = isXlsx
+        ? parseXLSX(e.target.result)
+        : parseCSV(new TextDecoder().decode(e.target.result));
+
+      if (results.length===0) { alert("未解析到有效数据，请检查文件格式。"); document.getElementById("empty-state").style.display="block"; document.getElementById("loading").style.display="none"; return; }
+
+      allResults = results;
+      activeTag = "全部";
+      expandedIdx = null;
+
+      const zone = document.getElementById("uploadZone");
+      zone.innerHTML = `<div class="icon">✅</div><h3 style="color:#27ae60">${file.name}</h3><p>已加载 <b>${results.length}</b> 条聚合搜索词 · 点击重新上传</p>`;
+
+      renderStats();
+      renderTagFilters();
+      renderResults();
+      document.getElementById("stats-section").style.display="block";
+    } catch(err) {
+      console.error(err);
+      alert("解析失败：" + err.message);
+      document.getElementById("empty-state").style.display="block";
+    }
+    document.getElementById("loading").style.display="none";
+  };
+  reader.onerror = () => { alert("文件读取失败，请重试"); document.getElementById("loading").style.display="none"; };
+  file.name.match(/\.xlsx?$/i) ? reader.readAsArrayBuffer(file) : reader.readAsArrayBuffer(file);
+}
+
+// ============================================================
+// 渲染统计
+// ============================================================
+function renderStats() {
+  const totalSpend  = allResults.reduce((s,r)=>s+r.spend,0);
+  const totalSales  = allResults.reduce((s,r)=>s+r.sales,0);
+  const totalOrders = allResults.reduce((s,r)=>s+r.orders,0);
+  const avgAcos = totalSales>0 ? totalSpend/totalSales : 0;
+  const wasteWords  = allResults.filter(r=>r.tag==="白耗资金");
+  const wasteSpend  = wasteWords.reduce((s,r)=>s+r.spend,0);
+  const tagCounts={};
+  allResults.forEach(r=>{tagCounts[r.tag]=(tagCounts[r.tag]||0)+1;});
+  const acosColor = avgAcos>0.4?"#e74c3c":avgAcos>0?"#27ae60":"#999";
+  document.getElementById("statsBar").innerHTML=`
+    <div class="stat-card"><div class="label">搜索词总数</div><div class="value" style="color:#1a1a2e">${allResults.length}条</div></div>
+    <div class="stat-card"><div class="label">总花费</div><div class="value" style="color:#e74c3c">$${totalSpend.toFixed(0)}</div></div>
+    <div class="stat-card"><div class="label">总销售额</div><div class="value" style="color:#27ae60">$${totalSales.toFixed(0)}</div></div>
+    <div class="stat-card"><div class="label">总订单数</div><div class="value" style="color:#2196F3">${totalOrders}单</div></div>
+    <div class="stat-card"><div class="label">综合ACOS</div><div class="value" style="color:${acosColor}">${avgAcos>9?"∞":pct(avgAcos)}</div></div>
+    <div class="stat-card"><div class="label">⚠️ 白耗资金</div><div class="value" style="color:#e91e63">${wasteWords.length}词 / $${wasteSpend.toFixed(0)}</div></div>
+    <div class="tag-dist">${Object.entries(tagCounts).sort((a,b)=>b[1]-a[1]).map(([tag,cnt])=>`
+      <div style="display:flex;align-items:center;gap:3px;cursor:pointer" onclick="setTagFilter('${tag}')">
+        ${tagBadgeHTML(tag,true)}<span style="font-size:12px;font-weight:700;color:#555">${cnt}</span>
+      </div>`).join("")}
+    </div>`;
+}
+
+// ============================================================
+// 渲染标签过滤器
+// ============================================================
+function renderTagFilters() {
+  const tagCounts={};
+  allResults.forEach(r=>{tagCounts[r.tag]=(tagCounts[r.tag]||0)+1;});
+  const tags=["全部",...Object.keys(PERF_TAGS)];
+  document.getElementById("tagFilters").innerHTML=tags.map(t=>{
+    const cfg=PERF_TAGS[t]||{};
+    const isActive=activeTag===t;
+    const cnt=t==="全部"?allResults.length:(tagCounts[t]||0);
+    const bg=isActive?(cfg.bg||"#667eea22"):"#fff";
+    const color=isActive?(cfg.color||"#667eea"):"#888";
+    const border=isActive?(cfg.border||"#667eea"):"#eee";
+    return `<button class="tag-filter-btn" onclick="setTagFilter('${t}')" style="background:${bg};color:${color};border-color:${border}">
+      ${t==="全部"?"全部("+cnt+")":(cfg.icon||"")+" "+t+"("+cnt+")"}
+    </button>`;
+  }).join("");
+}
+
+function setTagFilter(tag) { activeTag=tag; renderTagFilters(); renderResults(); }
+
+// ============================================================
+// 渲染结果列表
+// ============================================================
+function getFiltered() {
+  const q=(document.getElementById("searchInput")||{}).value||"";
+  const matchF=(document.getElementById("matchFilter")||{}).value||"全部";
+  const sortBy=(document.getElementById("sortSelect")||{}).value||"spend";
+  let res=[...allResults];
+  res.sort((a,b)=>{
+    if(sortBy==="spend") return b.spend-a.spend;
+    if(sortBy==="clicks") return b.clicks-a.clicks;
+    if(sortBy==="orders") return b.orders-a.orders;
+    if(sortBy==="acos"){ const aa=a.acos<=0?999:a.acos,bb=b.acos<=0?999:b.acos; return aa-bb; }
+    if(sortBy==="impressions") return b.impressions-a.impressions;
+    return 0;
+  });
+  return res.filter(r=>{
+    const mt=activeTag==="全部"||r.tag===activeTag;
+    const mm=matchF==="全部"||r.matchType===matchF;
+    const ms=!q||r.keyword.toLowerCase().includes(q.toLowerCase());
+    return mt&&mm&&ms;
+  });
+}
+
+function renderResults() {
+  const filtered=getFiltered();
+  const cl=document.getElementById("countLabel");
+  if(cl) cl.textContent=filtered.length<allResults.length?`显示 ${filtered.length} / ${allResults.length} 条`:"";
+  const container=document.getElementById("results-list");
+  if(filtered.length===0){ container.innerHTML=`<div style="text-align:center;padding:40px;color:#bbb;font-size:14px">没有匹配的搜索词</div>`; return; }
+  container.innerHTML=filtered.map((r,i)=>renderCard(r,i)).join("");
+}
+
+function renderCard(r, idx) {
+  const cfg=PERF_TAGS[r.tag]||{color:"#999",bg:"#f5f5f5",border:"#ddd"};
+  const isExp=expandedIdx===idx;
+  const acosVal=r.acos<=0?"—":r.acos>9?"∞":pct(r.acos);
+  const acosColor=r.acos>0.5?"#e74c3c":r.acos>0&&r.acos<=0.35?"#27ae60":"#ff9800";
+  const expanded=isExp?`
+    <div class="result-body">
+      ${(r.campaignName||r.campaigns?.length>0)?`
+        <div class="campaign-info">
+          <span style="font-size:11px;color:#667eea;font-weight:700">📢 广告活动：</span>
+          ${r.campaigns?.length>0?r.campaigns.slice(0,3).join(" · ")+(r.campaigns.length>3?` 等${r.campaigns.length}个`:""):r.campaignName}
+        </div>`:""}
+      <div style="margin-top:10px">
+        <span style="display:inline-block;font-size:11px;font-weight:700;color:${cfg.color};background:${cfg.bg};padding:2px 10px;border-radius:8px;margin-bottom:8px;border:1px solid ${cfg.border}">逻辑依据</span>
+        <div class="reasoning-box" style="border-left-color:${cfg.color}">${r.reasoning}</div>
+      </div>
+      <div class="data-pills">
+        <span class="pill"><b>CTR</b>: ${pct(r.ctr)}</span>
+        <span class="pill"><b>CVR</b>: ${pct(r.cvr)}</span>
+        <span class="pill"><b>CPC</b>: ${money(r.cpc)}</span>
+        <span class="pill"><b>ACOS</b>: ${r.acos<=0?"无花费":r.acos>9?"无转化":pct(r.acos)}</span>
+        <span class="pill"><b>销售额</b>: ${money(r.sales)}</span>
+      </div>
+      ${r.tips?.length>0?`
+        <div class="suggestions">
+          <div style="font-size:11px;font-weight:700;color:#555;margin-bottom:6px">💡 实操建议</div>
+          <ol>${r.tips.map(t=>`<li>${t}</li>`).join("")}</ol>
+        </div>`:""}
+    </div>`:"";
+  return `
+    <div class="result-card" style="border-color:${isExp?cfg.border:"#eee"};box-shadow:${isExp?"0 4px 20px rgba(0,0,0,0.07)":"0 1px 3px rgba(0,0,0,0.04)"}">
+      <div class="result-header" style="background:${isExp?cfg.bg:"#fff"}" onclick="toggleCard(${idx})">
+        <span style="font-size:11px;color:#ccc;font-weight:700;min-width:22px">#${idx+1}</span>
+        <div style="flex:1;min-width:0">
+          <div style="display:flex;align-items:center;gap:6px;margin-bottom:3px;flex-wrap:wrap">
+            <span class="kw-text">${r.keyword}</span>
+            ${matchBadgeHTML(r.matchType)}
+            ${r.isAuto?'<span style="font-size:10px;color:#607d8b;background:#eceff1;padding:1px 6px;border-radius:8px">自动投放</span>':""}
+          </div>
+          <div class="badges">
+            ${r.tag?tagBadgeHTML(r.tag,true):""}
+            <span style="font-size:11px;color:#aaa;background:#f8f8f8;padding:1px 7px;border-radius:8px;border:1px solid #eee">${r.attr}</span>
+            ${r.campaigns?.length>1?`<span style="font-size:10px;color:#888;background:#f5f5f5;padding:1px 7px;border-radius:8px;border:1px solid #eee">跨${r.campaigns.length}个活动</span>`:""}
+          </div>
+        </div>
+        <div class="metrics">
+          ${[
+            {l:"展示量",v:num(r.impressions)},
+            {l:"点击量",v:r.clicks},
+            {l:"花费",v:money(r.spend),c:"#e74c3c"},
+            {l:"销售额",v:money(r.sales),c:"#27ae60"},
+            {l:"订单",v:r.orders,c:r.orders>0?"#2196F3":"#ccc"},
+            {l:"ACOS",v:acosVal,c:acosColor},
+            {l:"CVR",v:pct(r.cvr)},
+          ].map(m=>`<div class="metric"><div class="ml">${m.l}</div><div class="mv" style="color:${m.c||"#333"}">${m.v}</div></div>`).join("")}
+        </div>
+        <span class="expand-arrow">${isExp?"▲":"▼"}</span>
+      </div>
+      ${expanded}
+    </div>`;
+}
+
+function toggleCard(idx) { expandedIdx=expandedIdx===idx?null:idx; renderResults(); }
+
+// ============================================================
+// 手动诊断
+// ============================================================
+function manualDiagnose() {
+  const kw=document.getElementById("m-kw").value.trim();
+  if(!kw) return;
+  const r=diagnose({keyword:kw,impressions:document.getElementById("m-imp").value,clicks:document.getElementById("m-clk").value,spend:document.getElementById("m-spd").value,sales:document.getElementById("m-sal").value,orders:document.getElementById("m-ord").value,matchType:"精准",isAuto:false,campaigns:[]});
+  allResults=[r,...allResults];
+  activeTag="全部"; expandedIdx=0;
+  ["m-kw","m-imp","m-clk","m-spd","m-sal","m-ord"].forEach(id=>document.getElementById(id).value="");
+  document.getElementById("empty-state").style.display="none";
+  document.getElementById("stats-section").style.display="block";
+  renderStats(); renderTagFilters(); renderResults();
+}
+
+// ============================================================
+// Tab 切换
+// ============================================================
+function showTab(tab, btn) {
+  ["diagnose","rules","guide"].forEach(t=>{ document.getElementById("tab-"+t).style.display=t===tab?"block":"none"; });
+  document.querySelectorAll(".nav-btn").forEach(b=>b.classList.remove("active"));
+  if(btn) btn.classList.add("active");
+}
+
+// ============================================================
+// 初始化规则页 & 指南页
+// ============================================================
+(function initRules() {
+  const tagGrid=Object.entries(PERF_TAGS).map(([label,cfg])=>`
+    <div class="tag-grid-item">${tagBadgeHTML(label,true)}<span style="font-size:12px;color:#666">${cfg.desc}</span></div>`).join("");
+  const ruleCards=RULES.map(rule=>`
+    <div class="rule-card">
+      <div class="rule-header">
+        ${tagBadgeHTML(rule.label,true)}
+        <span style="font-size:11px;color:#aaa">优先级 #${rule.priority}</span>
+        <span style="font-size:11px;color:#888;margin-left:auto">${rule.condText}</span>
+      </div>
+      <div class="rule-body">
+        ${rule.tips.map(t=>`<span class="condition-tag">✓ ${t}</span>`).join("")}
+      </div>
+    </div>`).join("");
+  document.getElementById("rules-content").innerHTML=`<div class="tag-grid">${tagGrid}</div>${ruleCards}`;
+})();
+
+(function initGuide() {
+  const fields=[["客户搜索词","Customer Search Term"],["展示量","Impressions"],["点击量","Clicks"],["花费","Spend"],["7天总销售额","7 Day Total Sales"],["7天总订单数","7 Day Total Orders"],["广告投入产出比","ACOS"],["总广告投资回报率","ROAS"],["7天的转化率","Conversion Rate"],["每次点击成本","CPC"],["匹配类型","Match Type"],["广告活动名称","Campaign Name"],["广告组名称","Ad Group Name"],["投放","Targeting"]];
+  document.getElementById("field-grid").innerHTML=fields.map(([cn,en])=>`<div class="field-item"><b style="color:#667eea">${cn}</b> / ${en}</div>`).join("");
+})();
+</script>
+</body>
+</html>
